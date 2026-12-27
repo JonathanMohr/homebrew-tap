@@ -48,4 +48,4 @@ jobs:
           cd "$RUNNER_TEMP/bottles"
           gh release create "$RELEASE_TAG" *.tar.gz --repo "$GITHUB_REPOSITORY" --title "$RELEASE_TAG" --notes ""
           brew bottle --merge --write *.json
-          git -C "$(brew --repository "$GITHUB_REPOSITORY_OWNER/tap")" push
+          git -C "$(brew --repository "$GITHUB_REPOSITORY_OWNER/tap")" push origin HEAD:main
