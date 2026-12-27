@@ -1,0 +1,51 @@
+name: bottles
+on:
+  workflow_dispatch:
+    inputs:
+      formula:
+        description: Name der Formula
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  FORMULA: ${{ github.repository_owner }}/tap/${{ inputs.formula }}
+  RELEASE_TAG: ${{ inputs.formula }}-${{ github.run_number }}
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        runner: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: Homebrew/actions/setup-homebrew@main
+      - run: brew install --build-bottle "$FORMULA"
+      - run: |
+          brew bottle --json --no-rebuild \
+            --root-url="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG" \
+            "$FORMULA"
+          for bottle_file in *--*.tar.gz; do mv "$bottle_file" "${bottle_file/--/-}"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bottle-${{ matrix.runner }}
+          path: "*.bottle.*"
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Homebrew/actions/setup-homebrew@main
+      - uses: Homebrew/actions/git-user-config@main
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/bottles
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/bottles"
+          gh release create "$RELEASE_TAG" *.tar.gz --repo "$GITHUB_REPOSITORY" --title "$RELEASE_TAG" --notes ""
+          brew bottle --merge --write *.json
+          git -C "$(brew --repository "$GITHUB_REPOSITORY_OWNER/tap")" push
